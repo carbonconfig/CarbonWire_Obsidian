@@ -19,6 +19,8 @@ import { tags } from "@lezer/highlight";
 import { setIcon } from "obsidian";
 import { findFolds, findFoldsInSlices, type FoldLanguage, type FoldRange } from "../core/fold";
 import type { JsonProblem } from "../core/json-check";
+import { jsonLineHighlighter } from "./json-highlight";
+import { longLineCollapse } from "./long-lines";
 import { isDynamicVariable } from "../core/variables";
 import { DYNAMIC_NAMES } from "../core/dynamic";
 import { suggestVariables, variableQuery } from "../core/suggest";
@@ -28,8 +30,10 @@ import type { VariablesContext } from "./variables-context";
 
 export type CodeLanguage = FoldLanguage;
 
-/** Above this size, syntax highlighting and folding are skipped so huge responses stay responsive. */
-const HIGHLIGHT_LIMIT = 10_000_000;
+/** Above this size JSON is coloured a visible line at a time rather than parsed, so colours come at once anywhere. */
+const PARSE_LIMIT = 1_000_000;
+/** Above this size folding is skipped. */
+const FOLD_LIMIT = 64_000_000;
 
 /** Token colours come from Obsidian's code-block theme variables, so every theme applies. */
 const highlightStyle = HighlightStyle.define([
@@ -40,6 +44,15 @@ const highlightStyle = HighlightStyle.define([
 	{ tag: [tags.punctuation, tags.bracket, tags.separator], color: "var(--code-punctuation)" },
 	{ tag: tags.invalid, color: "var(--text-error)" },
 ]);
+
+/** The same colours for JSON too large to parse. */
+const jsonLines = jsonLineHighlighter({
+	key: highlightStyle.style([tags.propertyName]) ?? undefined,
+	string: highlightStyle.style([tags.string]) ?? undefined,
+	number: highlightStyle.style([tags.number]) ?? undefined,
+	literal: highlightStyle.style([tags.bool]) ?? undefined,
+	punctuation: highlightStyle.style([tags.punctuation]) ?? undefined,
+});
 
 const theme = EditorView.theme({
 	"&": { height: "100%", fontSize: "var(--code-size)", backgroundColor: "var(--code-background)", borderRadius: "var(--radius-s)" },
@@ -357,7 +370,7 @@ const NO_FOLDS = new Map<number, FoldRange>();
 function foldsFor(doc: Text, language: CodeLanguage): Map<number, FoldRange> | undefined {
 	const cached = foldCache.get(doc);
 	if (cached?.language === language) return cached.folds;
-	if (doc.length > HIGHLIGHT_LIMIT) return NO_FOLDS;
+	if (doc.length > FOLD_LIMIT) return NO_FOLDS;
 	if (doc.length > SYNC_FOLD_LIMIT) return undefined;
 	const folds = findFolds(doc.toString(), language);
 	foldCache.set(doc, { language, folds });
@@ -437,7 +450,7 @@ export function createCodeEditor(parent: HTMLElement, options: CodeEditorOptions
 	const languageSlot = new Compartment();
 	const wrapSlot = new Compartment();
 	const languageFor = (language: CodeLanguage, size: number): Extension => [
-		language === "json" && size <= HIGHLIGHT_LIMIT ? json() : [],
+		language !== "json" ? [] : size <= PARSE_LIMIT ? json() : jsonLines,
 		language === "json" && !options.readOnly ? jsonComments : [],
 		structureFolding(language),
 	];
@@ -464,6 +477,7 @@ export function createCodeEditor(parent: HTMLElement, options: CodeEditorOptions
 
 	const extensions: Extension[] = [
 		lineNumbers(),
+		longLineCollapse,
 		foldingSlot.of(folding),
 		EditorView.updateListener.of((update) => {
 			if (foldAllWhenReady && update.transactions.some((t) => t.effects.some((e) => e.is(foldsReady)))) {
