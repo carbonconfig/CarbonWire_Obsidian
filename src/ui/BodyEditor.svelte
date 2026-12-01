@@ -15,6 +15,7 @@
 	const current = $derived(Array.isArray(body) ? (body.find((v) => v.selected) ?? body[0])?.body : body);
 	const kind = $derived(current?.type ?? "none");
 	let editor = $state<ReturnType<typeof CodeEditor>>();
+	let folded = $state(false);
 	const variables = useVariables();
 
 	/* Checked a moment after typing stops; very large bodies aren't checked. */
@@ -108,13 +109,14 @@
 		{/if}
 		{#if kind === "json" || kind === "text" || kind === "xml" || kind === "sparql"}
 			<button class="clickable-icon" aria-label="Search body" onclick={() => editor?.openSearch()} use:icon={"search"}></button>
+			<button class="clickable-icon" aria-label={folded ? "Unfold all" : "Fold all"} onclick={() => (folded ? editor?.unfoldAll() : editor?.foldAll())} use:icon={folded ? "unfold-vertical" : "fold-vertical"}></button>
 		{/if}
 	</div>
 
 	{#if current?.type === "json" || current?.type === "text" || current?.type === "xml" || current?.type === "sparql"}
 		{@const raw = current}
 		<div class="carbonwire-editor-host">
-			<CodeEditor bind:this={editor} value={raw.data} language={raw.type === "json" ? "json" : "text"} variables={variables?.names} problem={raw.type === "json" ? problem : undefined} onchange={(data) => onchange({ type: raw.type, data })} />
+			<CodeEditor bind:this={editor} value={raw.data} language={raw.type} variables={variables?.names} problem={raw.type === "json" ? problem : undefined} onchange={(data) => onchange({ type: raw.type, data })} onfoldchange={(f) => (folded = f)} />
 		</div>
 		{#if raw.type === "json" && problem}
 			{@const at = problem.from}

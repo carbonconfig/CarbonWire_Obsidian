@@ -12,6 +12,7 @@
 		wrap = true,
 		problem,
 		onchange,
+		onfoldchange,
 	}: {
 		value: string;
 		language?: CodeLanguage;
@@ -22,6 +23,8 @@
 		/** A mistake to underline. */
 		problem?: JsonProblem;
 		onchange?: (value: string) => void;
+		/** Whether anything is folded, so a Fold all button can turn into Unfold all. */
+		onfoldchange?: (folded: boolean) => void;
 	} = $props();
 
 	const context = useVariables();
@@ -38,6 +41,7 @@
 			readOnly,
 			wrap,
 			variables: () => context,
+			onFoldChange: (folded) => onfoldchange?.(folded),
 			onChange: (doc) => {
 				current = doc;
 				onchange?.(doc);
@@ -45,6 +49,7 @@
 		});
 		editor.setVariables(variables);
 		editor.setProblem(problem);
+		onfoldchange?.(false);
 		return () => editor?.destroy();
 	});
 
@@ -77,6 +82,14 @@
 
 	export function reveal(offset: number) {
 		editor?.reveal(offset);
+	}
+
+	export function foldAll() {
+		editor?.foldAll();
+	}
+
+	export function unfoldAll() {
+		editor?.unfoldAll();
 	}
 </script>
 

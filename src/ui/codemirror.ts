@@ -1,6 +1,6 @@
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { json } from "@codemirror/lang-json";
-import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
+import { bracketMatching, foldedRanges, foldEffect, foldGutter, foldKeymap, foldService, HighlightStyle, indentOnInput, syntaxHighlighting } from "@codemirror/language";
 import {
 	closeSearchPanel,
 	findNext,
@@ -13,10 +13,11 @@ import {
 	searchKeymap,
 	setSearchQuery,
 } from "@codemirror/search";
-import { Compartment, EditorState, Prec, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, Prec, StateEffect, StateField, type Extension, type Text } from "@codemirror/state";
 import { Decoration, drawSelection, EditorView, keymap, lineNumbers, MatchDecorator, ViewPlugin, type DecorationSet, type Panel, type ViewUpdate } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { setIcon } from "obsidian";
+import { findFolds, findFoldsInSlices, type FoldLanguage, type FoldRange } from "../core/fold";
 import type { JsonProblem } from "../core/json-check";
 import { isDynamicVariable } from "../core/variables";
 import { DYNAMIC_NAMES } from "../core/dynamic";
@@ -25,9 +26,9 @@ import { hideSuggestions, showSuggestions, suggestionKey, suggestionsOpenFor } f
 import { hideVariable, isEditClick, isLinkModifier, showVariable } from "./variable-hover";
 import type { VariablesContext } from "./variables-context";
 
-export type CodeLanguage = "json" | "text";
+export type CodeLanguage = FoldLanguage;
 
-/** Above this size, syntax highlighting is skipped so huge responses stay responsive. */
+/** Above this size, syntax highlighting and folding are skipped so huge responses stay responsive. */
 const HIGHLIGHT_LIMIT = 10_000_000;
 
 /** Token colours come from Obsidian's code-block theme variables, so every theme applies. */
@@ -343,6 +344,62 @@ const jsonComments: Extension = [
 	),
 ];
 
+/* Up to this size fold ranges are found at once; larger texts are scanned in slices. */
+const SYNC_FOLD_LIMIT = 512 * 1024;
+/* While a large body is being edited, it's scanned again only once typing pauses. */
+const FOLD_RESCAN_DELAY = 200;
+
+/* Each document's fold ranges are found in one pass, shared by the gutter and Fold all. */
+const foldCache = new WeakMap<Text, { language: CodeLanguage; folds: Map<number, FoldRange> }>();
+const NO_FOLDS = new Map<number, FoldRange>();
+
+/** The document's fold ranges, or undefined while a large one is still being scanned. */
+function foldsFor(doc: Text, language: CodeLanguage): Map<number, FoldRange> | undefined {
+	const cached = foldCache.get(doc);
+	if (cached?.language === language) return cached.folds;
+	if (doc.length > HIGHLIGHT_LIMIT) return NO_FOLDS;
+	if (doc.length > SYNC_FOLD_LIMIT) return undefined;
+	const folds = findFolds(doc.toString(), language);
+	foldCache.set(doc, { language, folds });
+	return folds;
+}
+
+const nextTask = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+
+/** Marks the transaction that follows a background scan, so the gutter redraws. */
+const foldsReady = StateEffect.define<null>();
+
+const structureFolding = (language: CodeLanguage): Extension => [
+	foldService.of((state, lineStart) => foldsFor(state.doc, language)?.get(state.doc.lineAt(lineStart).number - 1) ?? null),
+	ViewPlugin.define((view) => {
+		let job = 0;
+		let timer: number | undefined;
+		const scan = () => {
+			const { doc } = view.state;
+			if (foldsFor(doc, language)) return;
+			const id = ++job;
+			void findFoldsInSlices(doc.toString(), language, nextTask, () => id !== job).then((folds) => {
+				if (!folds || id !== job) return;
+				foldCache.set(doc, { language, folds });
+				if (view.state.doc === doc) view.dispatch({ effects: foldsReady.of(null) });
+			});
+		};
+		scan();
+		return {
+			update(update) {
+				if (!update.docChanged) return;
+				job++;
+				window.clearTimeout(timer);
+				timer = window.setTimeout(scan, FOLD_RESCAN_DELAY);
+			},
+			destroy() {
+				job++;
+				window.clearTimeout(timer);
+			},
+		};
+	}),
+];
+
 /** Mod-Enter is left to the request view, which sends the request. */
 const editingKeymap = defaultKeymap.filter((binding) => binding.key !== "Mod-Enter");
 
@@ -355,6 +412,8 @@ export interface CodeEditorOptions {
 	onChange?: (doc: string) => void;
 	/** Values and Ctrl+Click for highlighted {{variables}}. */
 	variables?: () => VariablesContext | undefined;
+	/** Called when the text goes from having no folds to having some, or back. */
+	onFoldChange?: (folded: boolean) => void;
 }
 
 export interface CodeEditorHandle {
@@ -367,6 +426,9 @@ export interface CodeEditorHandle {
 	setProblem(problem: JsonProblem | undefined): void;
 	/** Puts the caret at an offset and scrolls it into view. */
 	reveal(offset: number): void;
+	/** Folds every range, nested ones too, so unfolding one shows its children folded. */
+	foldAll(): boolean;
+	unfoldAll(): boolean;
 	openSearch(): void;
 	destroy(): void;
 }
@@ -374,11 +436,47 @@ export interface CodeEditorHandle {
 export function createCodeEditor(parent: HTMLElement, options: CodeEditorOptions): CodeEditorHandle {
 	const languageSlot = new Compartment();
 	const wrapSlot = new Compartment();
-	const languageFor = (language: CodeLanguage, size: number): Extension => (language !== "json" ? [] : options.readOnly ? (size <= HIGHLIGHT_LIMIT ? json() : []) : [size <= HIGHLIGHT_LIMIT ? json() : [], jsonComments]);
+	const languageFor = (language: CodeLanguage, size: number): Extension => [
+		language === "json" && size <= HIGHLIGHT_LIMIT ? json() : [],
+		language === "json" && !options.readOnly ? jsonComments : [],
+		structureFolding(language),
+	];
+	let folded = false;
+	// Fold all pressed while a large text is still being scanned runs when the scan ends.
+	let foldAllWhenReady = false;
+	const foldAll = () => {
+		const folds = foldsFor(view.state.doc, language);
+		if (!folds) foldAllWhenReady = true;
+		// CodeMirror takes new folds in document order.
+		else if (folds.size) view.dispatch({ effects: [...folds.values()].sort((x, y) => x.from - y.from).map((range) => foldEffect.of(range)) });
+		return true;
+	};
+	const foldingSlot = new Compartment();
+	// The gutter redraws on its own only for a language change; folds also change with the language slot or a finished scan.
+	const folding = foldGutter({ foldingChanged: (update) => update.transactions.some((t) => t.reconfigured || t.effects.some((e) => e.is(foldsReady))) });
+	/* CodeMirror unfolds one range per update, far too slow after Fold all on a large text, so this drops the fold state and starts it afresh. */
+	const unfoldEverything = () => {
+		if (!foldedRanges(view.state).size) return false;
+		view.dispatch({ effects: foldingSlot.reconfigure([]) });
+		view.dispatch({ effects: foldingSlot.reconfigure(folding) });
+		return true;
+	};
 
 	const extensions: Extension[] = [
 		lineNumbers(),
-		foldGutter(),
+		foldingSlot.of(folding),
+		EditorView.updateListener.of((update) => {
+			if (foldAllWhenReady && update.transactions.some((t) => t.effects.some((e) => e.is(foldsReady)))) {
+				foldAllWhenReady = false;
+				foldAll();
+			}
+			// The view's state, which a Fold all run just above has already moved past.
+			const next = foldedRanges(update.view.state).size > 0;
+			if (next !== folded) {
+				folded = next;
+				options.onFoldChange?.(next);
+			}
+		}),
 		drawSelection(),
 		bracketMatching(),
 		highlightSelectionMatches(),
@@ -387,7 +485,7 @@ export function createCodeEditor(parent: HTMLElement, options: CodeEditorOptions
 		languageSlot.of(languageFor(options.language, options.doc.length)),
 		wrapSlot.of(options.wrap ? EditorView.lineWrapping : []),
 		theme,
-		keymap.of([...searchKeymap, ...foldKeymap, ...(options.readOnly ? [] : [...historyKeymap, indentWithTab]), ...editingKeymap]),
+		keymap.of([...searchKeymap, { key: "Ctrl-Alt-[", run: foldAll }, { key: "Ctrl-Alt-]", run: unfoldEverything }, ...foldKeymap, ...(options.readOnly ? [] : [...historyKeymap, indentWithTab]), ...editingKeymap]),
 	];
 	if (options.readOnly) {
 		extensions.push(EditorState.readOnly.of(true));
@@ -424,6 +522,8 @@ export function createCodeEditor(parent: HTMLElement, options: CodeEditorOptions
 			view.dispatch({ selection: { anchor }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
 			view.focus();
 		},
+		foldAll,
+		unfoldAll: unfoldEverything,
 		setWrap(wrap) {
 			view.dispatch({ effects: wrapSlot.reconfigure(wrap ? EditorView.lineWrapping : []) });
 		},

@@ -1,4 +1,5 @@
 import { test } from "vitest";
+import { findFolds } from "../../src/core/fold";
 import { importText } from "../../src/core/import/detect";
 import type { HttpRequest } from "../../src/core/model";
 import { buildRequest } from "../../src/core/request-builder";
@@ -16,6 +17,8 @@ const files = Array.from({ length: REQUESTS }, (_, i) => `info:\n  name: Get use
 
 const json = JSON.stringify(Array.from({ length: 25_000 }, (_, i) => ({ id: i, name: `User ${i}`, email: `user${i}@example.com`, roles: ["reader", "writer"], active: i % 2 === 0 })));
 const parsed = JSON.parse(json) as unknown[];
+const pretty = JSON.stringify(parsed, null, 2);
+const html = `<html>\n<body>\n${Array.from({ length: 20_000 }, (_, i) => `  <div class="row">\n    <p>Item ${i}<br></p>\n    <ul>\n      <li>a</li>\n    </ul>\n  </div>`).join("\n")}\n</body>\n</html>`;
 
 const postman = JSON.stringify({
 	info: { name: "Big API", schema: "https://schema.getpostman.com/json/collection/v2.1.0/collection.json" },
@@ -53,6 +56,8 @@ test("benchmarks", async () => {
 		await measure("Resolve a request (variables, params, auth)", () => buildRequest(request, [], scope)),
 		await measure(`Pretty-print a ${(json.length / 1e6).toFixed(1)} MB JSON response`, () => prettyJson(json)),
 		await measure("List JSON tree rows for 25,000 objects", () => flattenJson(parsed, new Set(["$"]))),
+		await measure(`Find fold ranges in ${(pretty.length / 1e6).toFixed(1)} MB of pretty JSON`, () => findFolds(pretty, "json")),
+		await measure(`Find fold ranges in ${(html.length / 1e6).toFixed(1)} MB of HTML`, () => findFolds(html, "html")),
 	]);
 	report("Import", [await measure("Postman collection with 1,000 requests", () => importText(postman, "big.json"))]);
 }, 60_000);

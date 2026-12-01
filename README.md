@@ -43,6 +43,7 @@ CarbonWire is free and open source, under the MIT license. Also [available for V
 **Responses**
 - Status, time and size at a glance, with live progress while connecting, waiting and downloading, and a button to cancel a slow request
 - Pretty-printed, searchable JSON with syntax colouring, and a JSON tree view for large payloads
+- Fold the response and the request body from the gutter: JSON, XML, HTML, JavaScript, GraphQL and the rest fold by their brackets, tags or indentation. **Fold all** folds every level, so opening one shows its children folded.
 - Filter JSON with JSONPath, such as `$.items[?@.active].id`
 - HTML preview, images and PDFs right in the panel
 - Headers, cookies, a timing breakdown (DNS, connect, TLS, waiting and download), and the connection: address, TLS version, cipher and the certificate chain
@@ -114,6 +115,8 @@ Auth that OpenCollection files have no place for (Hawk, Akamai EdgeGrid, JWT Bea
 | Save an unsaved request | `Ctrl/Cmd + S` |
 | Find in the response or body | `Ctrl/Cmd + F` |
 | Comment out JSON body lines | `Ctrl/Cmd + /` |
+| Fold or unfold at the cursor | `Ctrl + Shift + [` and `]` (`Cmd + Option + [` and `]`) |
+| Fold or unfold everything | `Ctrl + Alt + [` and `]` |
 | Cancel a request in flight | `Escape` in the response pane |
 | Edit a `{{variable}}` where it's set | `Ctrl/Cmd + Click` on it |
 | Pick a suggestion | Arrow keys, then `Enter` or `Tab`; `Escape` closes the list |
