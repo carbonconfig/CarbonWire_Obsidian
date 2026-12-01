@@ -10,7 +10,18 @@
 	import VarInput from "./VarInput.svelte";
 	import { useVariables } from "./variables-context";
 
-	let { body, onchange }: { body: HttpRequestDetails["body"]; onchange: (body: HttpRequestBody | undefined) => void } = $props();
+	let {
+		body,
+		onchange,
+		wrap,
+		onWrapChange,
+	}: {
+		body: HttpRequestDetails["body"];
+		onchange: (body: HttpRequestBody | undefined) => void;
+		/** Shared with the response: wrap long lines instead of scrolling sideways. */
+		wrap: boolean;
+		onWrapChange: (wrap: boolean) => void;
+	} = $props();
 
 	const current = $derived(Array.isArray(body) ? (body.find((v) => v.selected) ?? body[0])?.body : body);
 	const kind = $derived(current?.type ?? "none");
@@ -108,6 +119,7 @@
 			<button class="clickable-icon" aria-label="Format JSON" onclick={format} use:icon={"wand"}></button>
 		{/if}
 		{#if kind === "json" || kind === "text" || kind === "xml" || kind === "sparql"}
+			<button class="clickable-icon" class:is-active={wrap} aria-label={wrap ? "Don't wrap long lines" : "Wrap long lines"} aria-pressed={wrap} onclick={() => onWrapChange(!wrap)} use:icon={"text-wrap"}></button>
 			<button class="clickable-icon" aria-label="Search body" onclick={() => editor?.openSearch()} use:icon={"search"}></button>
 			<button class="clickable-icon" aria-label={folded ? "Unfold all" : "Fold all"} onclick={() => (folded ? editor?.unfoldAll() : editor?.foldAll())} use:icon={folded ? "unfold-vertical" : "fold-vertical"}></button>
 		{/if}
@@ -116,7 +128,7 @@
 	{#if current?.type === "json" || current?.type === "text" || current?.type === "xml" || current?.type === "sparql"}
 		{@const raw = current}
 		<div class="carbonwire-editor-host">
-			<CodeEditor bind:this={editor} value={raw.data} language={raw.type} variables={variables?.names} problem={raw.type === "json" ? problem : undefined} onchange={(data) => onchange({ type: raw.type, data })} onfoldchange={(f) => (folded = f)} />
+			<CodeEditor bind:this={editor} value={raw.data} language={raw.type} variables={variables?.names} problem={raw.type === "json" ? problem : undefined} onchange={(data) => onchange({ type: raw.type, data })} {wrap} onfoldchange={(f) => (folded = f)} />
 		</div>
 		{#if raw.type === "json" && problem}
 			{@const at = problem.from}

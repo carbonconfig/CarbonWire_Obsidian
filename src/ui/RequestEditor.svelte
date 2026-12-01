@@ -120,6 +120,12 @@
 		wrap = next;
 	}
 
+	/* One setting for the body and the response; either toolbar's button turns both. */
+	function changeWrap(next: boolean) {
+		wrap = next;
+		controller.setWrap(next);
+	}
+
 	export function focusUrl() {
 		urlInput?.focus();
 	}
@@ -133,6 +139,10 @@
 	}
 
 	let layout = $state.raw(untrack(() => initialLayout));
+	/* Narrower than this, the response goes below the request until the user picks a side. */
+	const BESIDE_MIN_WIDTH = 800;
+	let width = $state(0);
+	const orientation = $derived(layout.orientation !== "auto" ? layout.orientation : width > 0 && width < BESIDE_MIN_WIDTH ? "horizontal" : "vertical");
 	let container: HTMLDivElement;
 	let name = $state(untrack(() => initialName));
 	let draft = $state(untrack(() => initialDraft));
@@ -450,7 +460,7 @@
 	}
 
 	function toggleOrientation() {
-		layout = { ...layout, orientation: layout.orientation === "vertical" ? "horizontal" : "vertical" };
+		layout = { ...layout, orientation: orientation === "vertical" ? "horizontal" : "vertical" };
 		controller.setLayout(layout);
 	}
 
@@ -460,7 +470,7 @@
 		divider.setPointerCapture(e.pointerId);
 		const rect = container.getBoundingClientRect();
 		const move = (ev: PointerEvent) => {
-			const raw = layout.orientation === "vertical" ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
+			const raw = orientation === "vertical" ? (ev.clientX - rect.left) / rect.width : (ev.clientY - rect.top) / rect.height;
 			layout = { ...layout, ratio: Math.min(0.85, Math.max(0.15, raw)) };
 		};
 		const end = () => {
@@ -481,7 +491,7 @@
 </script>
 
 <div class="carbonwire-request-view">
-<div class="carbonwire-request is-{layout.orientation}" bind:this={container} style:--cw-ratio={layout.ratio}>
+<div class="carbonwire-request is-{orientation}" bind:this={container} bind:clientWidth={width} style:--cw-ratio={layout.ratio}>
 <div class="carbonwire-pane carbonwire-pane-request" bind:this={requestPane}>
 <div class="carbonwire-titlebar">
 	<input
@@ -562,9 +572,9 @@
 		<button class="clickable-icon" aria-label="Copy as cURL" onclick={() => void copyCurl()} use:icon={"code-xml"}></button>
 		<button
 			class="clickable-icon"
-			aria-label={layout.orientation === "vertical" ? "Show response below" : "Show response beside"}
+			aria-label={orientation === "vertical" ? "Show response below" : "Show response beside"}
 			onclick={toggleOrientation}
-			use:icon={layout.orientation === "vertical" ? "panel-bottom" : "panel-right"}
+			use:icon={orientation === "vertical" ? "panel-bottom" : "panel-right"}
 		></button>
 	</div>
 
@@ -609,7 +619,7 @@
 				</select>
 			</div>
 		{:else if tab === "body"}
-			<BodyEditor bind:this={bodyEditor} body={http.body} onchange={setBody} />
+			<BodyEditor bind:this={bodyEditor} body={http.body} onchange={setBody} {wrap} onWrapChange={changeWrap} />
 		{:else if tab === "auth"}
 			<AuthEditor auth={http.auth} onchange={setAuth} />
 		{:else if tab === "tests"}
@@ -654,7 +664,7 @@
 <div
 	class="carbonwire-divider"
 	role="separator"
-	aria-orientation={layout.orientation === "vertical" ? "vertical" : "horizontal"}
+	aria-orientation={orientation === "vertical" ? "vertical" : "horizontal"}
 	aria-label="Resize panels (double-click to reset)"
 	onpointerdown={startResize}
 	ondblclick={resetSplit}
@@ -677,10 +687,7 @@
 		{progress}
 		{restoredAt}
 		{wrap}
-		onWrapChange={(next) => {
-			wrap = next;
-			controller.setWrap(next);
-		}}
+		onWrapChange={changeWrap}
 	/>
 </div>
 </div>

@@ -15,6 +15,8 @@
 		initial,
 		initialEnvironments,
 		initialActiveEnvironment,
+		initialExpanded,
+		onExpandedChange,
 		onOpen,
 		onMenu,
 		onAdd,
@@ -38,6 +40,9 @@
 		/** Environments, shared by every collection. */
 		initialEnvironments: EnvironmentEntry[];
 		initialActiveEnvironment: string;
+		/** Rows left open last time. */
+		initialExpanded: readonly string[];
+		onExpandedChange: (expanded: string[]) => void;
 		onOpen: (path: string) => void;
 		onMenu: (event: MouseEvent, target: MenuTarget) => void;
 		onAdd: (event: MouseEvent, target: MenuTarget) => void;
@@ -68,7 +73,8 @@
 	let search: HTMLInputElement;
 	let mode = $state<"collections" | "history">("collections");
 	let history = $state.raw<readonly HistoryEntry[] | undefined>();
-	const expanded = new SvelteSet<string>(first.map((c) => `collection:${c.root}`));
+	const expanded = new SvelteSet<string>(untrack(() => initialExpanded));
+	$effect(() => onExpandedChange([...expanded]));
 
 	const visible = $derived(filterCollections(collections, query));
 	const active = $derived(environments.some((e) => e.name === activeName) ? activeName : "");
@@ -77,6 +83,13 @@
 	export function update(next: CollectionNode[], nextEnvironments: EnvironmentEntry[]) {
 		collections = next;
 		environments = nextEnvironments;
+	}
+
+	/** Shows a collection open, with the filter cleared. */
+	export function reveal(root: string) {
+		query = "";
+		mode = "collections";
+		expanded.add(`collection:${root}`);
 	}
 
 	export function setActive(path: string | undefined) {

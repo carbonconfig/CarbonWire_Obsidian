@@ -41,6 +41,7 @@ CarbonWire is free and open source, under the MIT license. Also [available for V
 - Start a request in a new tab without saving it, then save it to a collection when you want to keep it
 
 **Responses**
+- The response sits beside the request in a wide tab and below it in a narrow one, until you pick a side with the layout button
 - Status, time and size at a glance, with live progress while connecting, waiting and downloading, and a button to cancel a slow request
 - Pretty-printed, searchable JSON with syntax colouring, and a JSON tree view for large payloads
 - Fold the response and the request body from the gutter: JSON, XML, HTML, JavaScript, GraphQL and the rest fold by their brackets, tags or indentation. **Fold all** folds every level, so opening one shows its children folded.
@@ -132,7 +133,7 @@ Commands in the palette: **Open collections**, **Go to request**, **New request*
 | Excluded folders | | Folders never searched for collections, one per line: a folder such as `Archive/Old APIs`, or a pattern such as `**/fixtures`. |
 | Response size limit | 20 MB | Larger bodies are cut short in memory; the full size is still shown. |
 | History size | 100 | How many recent requests to keep. Set to 0 to turn history off. |
-| Wrap long lines in responses | On | Wraps long lines instead of scrolling sideways. Also on the response toolbar. |
+| Wrap long lines | On | Wraps long lines in request and response bodies instead of scrolling sideways. Also on the body and response toolbars, where either button turns both. |
 | Verify TLS certificates | On | Turn off only for local servers with self-signed certificates. |
 | Proxy | No proxy | From the environment (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`), or a custom HTTP, HTTPS or SOCKS5 proxy with hosts that skip it. Its password is kept in Obsidian's secret storage. |
 | Client certificates | | One per line: a host such as `api.example.com` or `*.example.com`, then a PEM certificate and key, or a `.p12` or `.pfx` file. Passphrases are kept in Obsidian's secret storage. |

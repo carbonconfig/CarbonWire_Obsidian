@@ -5,8 +5,8 @@ import { certificateSecret, parseCertificates, PROXY_SECRET } from "./obsidian/n
 import { promptText } from "./ui/prompt";
 
 export interface RequestLayout {
-	/** "vertical": request on the left, response on the right. */
-	orientation: "vertical" | "horizontal";
+	/** "vertical": request on the left, response on the right. "auto" until the user picks: by the tab's width. */
+	orientation: "auto" | "vertical" | "horizontal";
 	/** Share of the space given to the request panel, from 0 to 1. */
 	ratio: number;
 }
@@ -23,10 +23,11 @@ export interface CarbonWireSettings {
 	maxResponseMB: number;
 	/** Most recent sends kept in history on this device; 0 turns history off. */
 	historySize: number;
-	/** Wrap long lines in response bodies instead of scrolling sideways. */
+	/** Wrap long lines in request and response bodies instead of scrolling sideways. */
 	wrapResponseLines: boolean;
 	rejectUnauthorized: boolean;
-	requestLayout: RequestLayout;
+	/** Stored under a new name so layouts saved before "auto" existed start out automatic once. */
+	splitLayout: RequestLayout;
 	sortOrder: SortOrder;
 	/** Collection roots in the order they were dragged to; others follow by name. */
 	collectionOrder: string[];
@@ -43,6 +44,8 @@ export interface CarbonWireSettings {
 	caCertificates: string;
 	/** The language last picked in a request's Code tab. */
 	snippetLanguage: string;
+	/** Collections and folders left open in the sidebar; everything starts collapsed. */
+	sidebarExpanded: string[];
 }
 
 export const DEFAULT_SETTINGS: CarbonWireSettings = {
@@ -54,7 +57,7 @@ export const DEFAULT_SETTINGS: CarbonWireSettings = {
 	historySize: 100,
 	wrapResponseLines: true,
 	rejectUnauthorized: true,
-	requestLayout: { orientation: "vertical", ratio: 0.5 },
+	splitLayout: { orientation: "auto", ratio: 0.5 },
 	sortOrder: "manual",
 	collectionOrder: [],
 	environmentOrder: [],
@@ -64,6 +67,7 @@ export const DEFAULT_SETTINGS: CarbonWireSettings = {
 	clientCertificates: "",
 	caCertificates: "",
 	snippetLanguage: "curl",
+	sidebarExpanded: [],
 };
 
 const TEXT = {
@@ -71,7 +75,7 @@ const TEXT = {
 	environments: ["Environments folder", "Environments are shared by every collection. The active one overrides collection variables."],
 	excluded: ["Excluded folders", "Never searched for collections. One per line, relative to the vault: a folder such as Archive/Old APIs, or a pattern such as **/fixtures."],
 	maxResponse: ["Response size limit", "In megabytes. Larger response bodies are truncated in memory; the full size is still reported."],
-	wrap: ["Wrap long lines in responses", "Otherwise long lines scroll sideways. Also toggled from the response toolbar."],
+	wrap: ["Wrap long lines", "In request and response bodies; otherwise long lines scroll sideways. Also toggled from the body and response toolbars."],
 	history: ["History size", "How many recent requests to keep, on this device only. Set to 0 to turn history off."],
 	tls: ["Verify TLS certificates", "Turn off only for local servers with self-signed certificates."],
 	proxy: ["Proxy", "How requests reach the server. HTTP, HTTPS and SOCKS5 proxies work."],

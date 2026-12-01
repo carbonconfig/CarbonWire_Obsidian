@@ -61,6 +61,7 @@ export default class CarbonWirePlugin extends Plugin {
 	private consoleId = 0;
 	private readonly events = new Events();
 	private focusedRoot?: string;
+	private expandedSave?: number;
 	private transport?: Transport;
 	private oauth2?: OAuth2Tokens;
 	private excludedCache?: { text: string; exclusions: Exclusions };
@@ -185,6 +186,11 @@ export default class CarbonWirePlugin extends Plugin {
 	}
 
 	override onunload(): void {
+		// Open sidebar rows not saved yet.
+		if (this.expandedSave !== undefined) {
+			window.clearTimeout(this.expandedSave);
+			void this.saveData(this.settings);
+		}
 		this.index.flush();
 		this.network.flush();
 		this.transport?.dispose();
@@ -199,6 +205,9 @@ export default class CarbonWirePlugin extends Plugin {
 		for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof CarbonWireSettings)[]) {
 			if (data[key] !== undefined) (this.settings as unknown as Record<string, unknown>)[key] = data[key];
 		}
+		// A layout saved before the split followed the width keeps its sizes but turns automatic.
+		const old = (data as { requestLayout?: Partial<RequestLayout> }).requestLayout;
+		if (data.splitLayout === undefined && typeof old?.ratio === "number") this.settings.splitLayout = { orientation: "auto", ratio: old.ratio };
 	}
 
 	async saveSettings(): Promise<void> {
@@ -347,11 +356,11 @@ export default class CarbonWirePlugin extends Plugin {
 	}
 
 	requestLayout(): RequestLayout {
-		return this.settings.requestLayout;
+		return this.settings.splitLayout;
 	}
 
 	async setRequestLayout(layout: RequestLayout): Promise<void> {
-		this.settings.requestLayout = layout;
+		this.settings.splitLayout = layout;
 		this.events.trigger("layout-changed", layout);
 		await this.saveSettings();
 	}
@@ -360,6 +369,18 @@ export default class CarbonWirePlugin extends Plugin {
 		this.settings.wrapResponseLines = wrap;
 		this.events.trigger("wrap-changed", wrap);
 		await this.saveSettings();
+	}
+
+	/** Saved a moment after the last change, as opening and closing rows comes in bursts. */
+	setSidebarExpanded(expanded: string[]): void {
+		const same = expanded.length === this.settings.sidebarExpanded.length && expanded.every((id, i) => id === this.settings.sidebarExpanded[i]);
+		if (same) return;
+		this.settings.sidebarExpanded = expanded;
+		window.clearTimeout(this.expandedSave);
+		this.expandedSave = window.setTimeout(() => {
+			this.expandedSave = undefined;
+			void this.saveSettings();
+		}, 500);
 	}
 
 	onWrapResponseLinesChanged(callback: (wrap: boolean) => void): () => void {

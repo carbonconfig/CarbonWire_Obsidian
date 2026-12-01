@@ -20,6 +20,7 @@ interface SidebarApi {
 	setActive(path: string | undefined): void;
 	environmentChanged(name: string): void;
 	setHistory(entries: readonly HistoryEntry[]): void;
+	reveal(root: string): void;
 }
 
 const SORT_OPTIONS: readonly (readonly [SortOrder, string])[][] = [
@@ -67,6 +68,8 @@ export class CollectionsView extends ItemView {
 				initial: plugin.collections(),
 				initialEnvironments: plugin.environmentEntries(),
 				initialActiveEnvironment: plugin.activeEnvironment(),
+				initialExpanded: plugin.settings.sidebarExpanded,
+				onExpandedChange: (expanded: string[]) => plugin.setSidebarExpanded(expanded),
 				onOpen: (path: string) => void plugin.openRequest(path),
 				onMenu: (event: MouseEvent, target: MenuTarget) => this.showMenu(event, target),
 				onAdd: (event: MouseEvent, target: MenuTarget) => this.showAddMenu(event, target),
@@ -106,6 +109,7 @@ export class CollectionsView extends ItemView {
 		const name = await promptText(this.app, "New collection", "My API");
 		if (!name) return;
 		const root = await this.plugin.store.createCollection(this.plugin.collectionsFolder(), name);
+		this.sidebar?.reveal(root);
 		new Notice(`Created collection "${name}" in ${root || "the vault root"}`);
 	}
 
