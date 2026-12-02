@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { templateSegments } from "../core/variables";
 	import { suggestField } from "./suggest-field";
 	import { mirrorHover } from "./variable-hover";
@@ -22,6 +22,7 @@
 	} = $props();
 
 	const variables = useVariables();
+	let root: HTMLDivElement;
 	let area: HTMLTextAreaElement;
 	let mirror = $state<HTMLDivElement>();
 	let expanded = $state(false);
@@ -81,9 +82,16 @@
 		void highlight;
 		void tick().then(fit);
 	});
+
+	// The URL wraps differently as the panel is resized. Only the field inside grows, so this can't loop.
+	onMount(() => {
+		const observer = new ResizeObserver(() => fit());
+		observer.observe(root);
+		return () => observer.disconnect();
+	});
 </script>
 
-<div class="carbonwire-url-input {className}" class:is-expanded={expanded} class:is-highlighting={highlight}>
+<div class="carbonwire-url-input {className}" class:is-expanded={expanded} class:is-highlighting={highlight} bind:this={root}>
 	<div class="carbonwire-url-field" use:mirrorHover={{ context: highlight ? variables : undefined, mirror: () => mirror }}>
 		<textarea
 			bind:this={area}
