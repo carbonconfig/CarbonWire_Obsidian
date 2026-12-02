@@ -14,7 +14,7 @@ const VALUE_OPTIONS = new Map<string, string>([
 	["--url", "url"], ["--oauth2-bearer", "bearer"],
 	["-o", "ignored"], ["--output", "ignored"], ["-w", "ignored"], ["--write-out", "ignored"], ["-m", "ignored"], ["--max-time", "ignored"],
 	["--connect-timeout", "ignored"], ["-x", "proxy"], ["--proxy", "proxy"], ["-E", "cert"], ["--cert", "cert"], ["--cacert", "cert"], ["--key", "cert"],
-	["-T", "upload"], ["--upload-file", "upload"], ["-c", "ignored"], ["--cookie-jar", "ignored"], ["--retry", "ignored"],
+	["-T", "upload"], ["--upload-file", "upload"], ["-c", "ignored"], ["--cookie-jar", "ignored"], ["--retry", "ignored"], ["--max-redirs", "max-redirs"],
 ]);
 
 const SHORT_WITH_VALUE = new Set(["X", "H", "d", "F", "u", "A", "b", "e", "o", "w", "m", "x", "E", "T", "c"]);
@@ -91,6 +91,9 @@ export function importCurl(command: string): ImportResult {
 	let get = false;
 	let head = false;
 	let rawData = false;
+	let location = false;
+	let trusted = false;
+	let maxRedirects: number | undefined;
 
 	const apply = (option: string, value: string) => {
 		switch (option) {
@@ -156,6 +159,10 @@ export function importCurl(command: string): ImportResult {
 			case "url":
 				url ??= value;
 				break;
+			case "max-redirs":
+				// -1 is curl's "no limit".
+				if (/^\d+$/.test(value)) maxRedirects = Number(value);
+				break;
 			case "proxy":
 				warnings.add("Proxy settings are not imported.");
 				break;
@@ -177,6 +184,8 @@ export function importCurl(command: string): ImportResult {
 			if (option) apply(option, eq > 0 ? token.slice(eq + 1) : (tokens[++i] ?? ""));
 			else if (name === "--get") get = true;
 			else if (name === "--head") head = true;
+			else if (name === "--location") location = true;
+			else if (name === "--location-trusted") location = trusted = true;
 			else if (name === "--insecure") warnings.add("--insecure was ignored; turn off certificate verification in CarbonWire's settings if needed.");
 		} else if (token.startsWith("-") && token.length > 1) {
 			// Short options may be clustered (-sSL) or carry their value inline (-XPOST).
@@ -189,6 +198,7 @@ export function importCurl(command: string): ImportResult {
 				}
 				if (flag === "G") get = true;
 				else if (flag === "I") head = true;
+				else if (flag === "L") location = true;
 				else if (flag === "k") warnings.add("--insecure was ignored; turn off certificate verification in CarbonWire's settings if needed.");
 			}
 		} else {
@@ -209,6 +219,8 @@ export function importCurl(command: string): ImportResult {
 	const finalMethod = method ?? (head ? "HEAD" : body && !get ? "POST" : "GET");
 	const request: HttpRequest = compact({
 		http: { method: finalMethod, url, params: queryFromUrl(url), headers, body, auth },
+		// Without -L it's left to the default: browsers leave it out of the commands they copy, though they follow redirects.
+		settings: location ? compact({ followRedirects: true, forwardAuthorizationHeader: trusted || undefined, maxRedirects }) : undefined,
 	});
 	const name = nameFromUrl(finalMethod, url);
 	return { format: "cURL", collections: [{ name, defaults: {}, items: [{ kind: "request", name, request }], environments: [] }], environments: [], warnings: warnings.list() };

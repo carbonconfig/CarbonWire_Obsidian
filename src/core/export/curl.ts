@@ -38,8 +38,12 @@ export function toCurl(request: ResolvedRequest, options: CurlOptions): string {
 
 	const auth = request.pendingAuth;
 	if (auth?.type === "digest") args.push("--digest", `--user ${quote(`${auth.username ?? ""}:${auth.password ?? ""}`)}`);
-	if (settings.followRedirects) args.push("--location");
-	if (settings.followRedirects && settings.maxRedirects !== undefined) args.push(`--max-redirs ${settings.maxRedirects}`);
+	// Only what was set: following redirects is CarbonWire's default, not part of the request.
+	const { followRedirects, forwardAuthorizationHeader, maxRedirects } = settings;
+	if (followRedirects ?? (forwardAuthorizationHeader || maxRedirects !== undefined)) {
+		args.push(forwardAuthorizationHeader ? "--location-trusted" : "--location");
+		if (maxRedirects !== undefined) args.push(`--max-redirs ${maxRedirects}`);
+	}
 	if (settings.timeout > 0) args.push(`--max-time ${settings.timeout / 1000}`);
 	if (options.insecure) args.push("--insecure");
 	if (findHeader(request.headers, "accept-encoding")) args.push("--compressed");

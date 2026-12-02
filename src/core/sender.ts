@@ -99,7 +99,7 @@ export async function sendRequest(unauthorized: ResolvedRequest, ctx: SendContex
 		headers,
 		body: encoded?.bytes,
 		timeoutMs: settings.timeout,
-		followRedirects: settings.followRedirects,
+		followRedirects: settings.followRedirects ?? true,
 		maxRedirects: settings.maxRedirects,
 		forwardAuthorizationHeader: settings.forwardAuthorizationHeader,
 		rejectUnauthorized: ctx.rejectUnauthorized && settings.verifyTls,

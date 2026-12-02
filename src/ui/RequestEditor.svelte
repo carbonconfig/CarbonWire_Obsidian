@@ -421,6 +421,7 @@
 			const parsed = requestFromCurl(text);
 			const next = parsed.request.http ?? {};
 			request.http = { ...next, auth: next.auth ?? http.auth };
+			if (parsed.request.settings) request.settings = { ...request.settings, ...parsed.request.settings };
 			changed();
 			if (draft && name === initialName) name = (await controller.rename(parsed.name)) ?? name;
 			controller.notify(parsed.warnings.length > 0 ? `Filled in from the cURL command. ${parsed.warnings.join(" ")}` : "Filled in from the cURL command.");

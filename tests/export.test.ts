@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toCurl } from "../src/core/export/curl";
+import { requestFromCurl } from "../src/core/import/curl";
 import type { HttpRequest } from "../src/core/model";
 import { buildRequest } from "../src/core/request-builder";
 
@@ -27,7 +28,6 @@ describe("toCurl", () => {
 				"--header 'Content-Type: application/json'",
 				`--header 'Authorization: Bearer it'\\''s secret'`,
 				`--data-raw '{"name":"Ann"}'`,
-				"--location",
 			].join(" \\\n  "),
 		);
 	});
@@ -57,11 +57,21 @@ describe("toCurl", () => {
 		expect(curl).not.toContain("--location");
 	});
 
-	it("limits redirects only when the request or a level above it does", () => {
+	it("mentions redirects only when the request or a level above it sets them", () => {
 		const req: HttpRequest = { http: { method: "GET", url: "https://x.test/" } };
-		expect(toCurl(buildRequest(req, [], scope), files)).not.toContain("--max-redirs");
+		expect(toCurl(buildRequest(req, [], scope), files)).toBe("curl 'https://x.test/'");
+		expect(toCurl(buildRequest({ ...req, settings: { followRedirects: true } }, [], scope), files)).toBe("curl 'https://x.test/' \\\n  --location");
+		expect(toCurl(buildRequest({ ...req, settings: { followRedirects: false, maxRedirects: 3 } }, [], scope), files)).toBe("curl 'https://x.test/'");
 		expect(toCurl(buildRequest({ ...req, settings: { maxRedirects: 3 } }, [], scope), files)).toContain("--location \\\n  --max-redirs 3");
 		expect(toCurl(buildRequest(req, [{ settings: { http: { maxRedirects: 2 } } }], scope), files)).toContain("--max-redirs 2");
+	});
+
+	it("copies a pasted command's redirect options back as they were", () => {
+		for (const options of ["", " \\\n  --location", " \\\n  --location \\\n  --max-redirs 3", " \\\n  --location-trusted"]) {
+			const command = `curl 'https://x.test/'${options}`;
+			expect(toCurl(buildRequest(requestFromCurl(command).request, [], scope), files)).toBe(command);
+		}
+		expect(requestFromCurl("curl --max-redirs 3 -sSL https://x.test/").request).toMatchObject({ http: { url: "https://x.test/" }, settings: { followRedirects: true, maxRedirects: 3 } });
 	});
 
 	it("omits --request for a plain GET and uses --digest for digest auth", () => {

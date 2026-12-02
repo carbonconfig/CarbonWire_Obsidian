@@ -139,7 +139,7 @@ function fetchCode(request: ResolvedRequest, options: CurlOptions): string {
 		}
 		fields.push("  body: form,");
 	}
-	if (!request.settings.followRedirects) fields.push('  redirect: "manual",');
+	if (request.settings.followRedirects === false) fields.push('  redirect: "manual",');
 	if (request.settings.timeout > 0) fields.push(`  signal: AbortSignal.timeout(${request.settings.timeout}),`);
 	let out = "";
 	const note = authNote(request);
@@ -183,7 +183,7 @@ function python(request: ResolvedRequest, options: CurlOptions): string {
 		out += "]\n";
 		args.push("files=files");
 	}
-	if (!request.settings.followRedirects) args.push("allow_redirects=False");
+	if (request.settings.followRedirects === false) args.push("allow_redirects=False");
 	if (request.settings.timeout > 0) args.push(`timeout=${request.settings.timeout / 1000}`);
 	if (options.insecure) args.push("verify=False");
 	out += `\nresponse = requests.request(${args.join(", ")})\n\nprint(response.status_code)\nprint(response.text)\n`;
@@ -227,7 +227,7 @@ function go(request: ResolvedRequest, options: CurlOptions): string {
 		imports.add("time");
 		client.push(`\t\tTimeout: ${request.settings.timeout} * time.Millisecond,`);
 	}
-	if (!request.settings.followRedirects) client.push("\t\tCheckRedirect: func(*http.Request, []*http.Request) error {\n\t\t\treturn http.ErrUseLastResponse\n\t\t},");
+	if (request.settings.followRedirects === false) client.push("\t\tCheckRedirect: func(*http.Request, []*http.Request) error {\n\t\t\treturn http.ErrUseLastResponse\n\t\t},");
 	if (options.insecure) {
 		imports.add("crypto/tls");
 		client.push("\t\tTransport: &http.Transport{\n\t\t\tTLSClientConfig: &tls.Config{InsecureSkipVerify: true},\n\t\t},");
