@@ -1,5 +1,8 @@
 import type { Header } from "../model";
 
+/** The most redirects followed when the request sets no limit, as in curl. */
+export const MAX_REDIRECTS = 50;
+
 export interface TransportRequest {
 	method: string;
 	url: string;
@@ -8,7 +11,8 @@ export interface TransportRequest {
 	/** 0 disables the timeout. */
 	timeoutMs: number;
 	followRedirects: boolean;
-	maxRedirects: number;
+	/** MAX_REDIRECTS when unset. */
+	maxRedirects?: number;
 	forwardAuthorizationHeader: boolean;
 	rejectUnauthorized: boolean;
 	/** Bytes kept in memory; the rest is counted but discarded. */

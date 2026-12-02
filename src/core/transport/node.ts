@@ -10,6 +10,7 @@ import { findHeader } from "../headers";
 import type { Header } from "../model";
 import { proxyAuthorization, tunnel, type ProxyTarget } from "./proxy";
 import {
+	MAX_REDIRECTS,
 	TransportError,
 	type CertificateInfo,
 	type Redirect,
@@ -65,6 +66,7 @@ export class NodeTransport implements Transport {
 	async send(request: TransportRequest): Promise<TransportResponse> {
 		if (request.signal?.aborted) throw new TransportError("aborted", "Request cancelled");
 		const redirects: Redirect[] = [];
+		const maxRedirects = request.maxRedirects ?? MAX_REDIRECTS;
 		let hop: Hop = { method: request.method, url: request.url, headers: request.headers, body: request.body };
 
 		for (;;) {
@@ -73,8 +75,8 @@ export class NodeTransport implements Transport {
 			if (!request.followRedirects || !isRedirect(response.status) || location === undefined) {
 				return { ...response, redirects };
 			}
-			if (redirects.length >= request.maxRedirects) {
-				throw new TransportError("too-many-redirects", `Exceeded ${request.maxRedirects} redirects`);
+			if (redirects.length >= maxRedirects) {
+				throw new TransportError("too-many-redirects", `Exceeded ${maxRedirects} redirects`);
 			}
 			redirects.push({ status: response.status, url: hop.url });
 			hop = nextHop(hop, response.status, new URL(location, hop.url).toString(), request.forwardAuthorizationHeader, request.keepMethod === true);

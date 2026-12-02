@@ -69,7 +69,6 @@ function request(overrides: Partial<TransportRequest>): TransportRequest {
 		headers: [],
 		timeoutMs: 0,
 		followRedirects: true,
-		maxRedirects: 5,
 		forwardAuthorizationHeader: false,
 		rejectUnauthorized: true,
 		maxBodyBytes: 10_000_000,
@@ -159,7 +158,8 @@ describe("NodeTransport", () => {
 	});
 
 	it("fails with typed errors", async () => {
-		await expect(transport.send(request({ url: `${base}/loop`, maxRedirects: 3 }))).rejects.toMatchObject({ code: "too-many-redirects" });
+		await expect(transport.send(request({ url: `${base}/loop`, maxRedirects: 3 }))).rejects.toMatchObject({ code: "too-many-redirects", message: "Exceeded 3 redirects" });
+		await expect(transport.send(request({ url: `${base}/loop` }))).rejects.toMatchObject({ message: "Exceeded 50 redirects" });
 		await expect(transport.send(request({ url: `${base}/slow`, timeoutMs: 50 }))).rejects.toMatchObject({ code: "timeout" });
 		await expect(transport.send(request({ url: "not a url" }))).rejects.toMatchObject({ code: "invalid-url" });
 		await expect(transport.send(request({ url: "ftp://x" }))).rejects.toMatchObject({ code: "invalid-url" });

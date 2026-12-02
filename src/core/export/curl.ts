@@ -38,7 +38,8 @@ export function toCurl(request: ResolvedRequest, options: CurlOptions): string {
 
 	const auth = request.pendingAuth;
 	if (auth?.type === "digest") args.push("--digest", `--user ${quote(`${auth.username ?? ""}:${auth.password ?? ""}`)}`);
-	if (settings.followRedirects) args.push("--location", `--max-redirs ${settings.maxRedirects}`);
+	if (settings.followRedirects) args.push("--location");
+	if (settings.followRedirects && settings.maxRedirects !== undefined) args.push(`--max-redirs ${settings.maxRedirects}`);
 	if (settings.timeout > 0) args.push(`--max-time ${settings.timeout / 1000}`);
 	if (options.insecure) args.push("--insecure");
 	if (findHeader(request.headers, "accept-encoding")) args.push("--compressed");

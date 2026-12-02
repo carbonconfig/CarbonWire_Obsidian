@@ -53,7 +53,8 @@ export interface EffectiveSettings {
 	timeout: number;
 	followRedirects: boolean;
 	forwardAuthorizationHeader: boolean;
-	maxRedirects: number;
+	/** Undefined when no level sets it. */
+	maxRedirects: number | undefined;
 	/** Default headers to leave out, lower case. */
 	omitHeaders: string[];
 	/** False when `strictSSL: false`: certificates aren't checked for this request. */
@@ -73,7 +74,7 @@ export const DEFAULT_SETTINGS: EffectiveSettings = {
 	timeout: 0,
 	followRedirects: true,
 	forwardAuthorizationHeader: false,
-	maxRedirects: 5,
+	maxRedirects: undefined,
 	omitHeaders: [],
 	verifyTls: true,
 	useCookies: true,

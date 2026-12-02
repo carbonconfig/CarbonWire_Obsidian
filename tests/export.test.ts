@@ -28,7 +28,6 @@ describe("toCurl", () => {
 				`--header 'Authorization: Bearer it'\\''s secret'`,
 				`--data-raw '{"name":"Ann"}'`,
 				"--location",
-				"--max-redirs 5",
 			].join(" \\\n  "),
 		);
 	});
@@ -56,6 +55,13 @@ describe("toCurl", () => {
 		expect(curl).toContain("--max-time 2.5");
 		expect(curl).toContain("--insecure");
 		expect(curl).not.toContain("--location");
+	});
+
+	it("limits redirects only when the request or a level above it does", () => {
+		const req: HttpRequest = { http: { method: "GET", url: "https://x.test/" } };
+		expect(toCurl(buildRequest(req, [], scope), files)).not.toContain("--max-redirs");
+		expect(toCurl(buildRequest({ ...req, settings: { maxRedirects: 3 } }, [], scope), files)).toContain("--location \\\n  --max-redirs 3");
+		expect(toCurl(buildRequest(req, [{ settings: { http: { maxRedirects: 2 } } }], scope), files)).toContain("--max-redirs 2");
 	});
 
 	it("omits --request for a plain GET and uses --digest for digest auth", () => {

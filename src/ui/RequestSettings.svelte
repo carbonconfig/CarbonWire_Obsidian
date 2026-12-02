@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { LevelSettings } from "../core/inheritance";
+	import { MAX_REDIRECTS } from "../core/transport/types";
 
 	/*
 	 * Request settings on a request, folder or collection. Each setting can be left to inherit from
@@ -87,7 +88,7 @@
 	</label>
 	<label class="carbonwire-field">
 		<span>Most redirects</span>
-		<input type="number" min="0" placeholder={level === "collection" ? "5" : "Inherit"} value={typeof s.maxRedirects === "number" ? s.maxRedirects : ""} onchange={(e) => setNumber("maxRedirects", e.currentTarget.value)} />
+		<input type="number" min="0" placeholder={level === "collection" ? String(MAX_REDIRECTS) : "Inherit"} value={typeof s.maxRedirects === "number" ? s.maxRedirects : ""} onchange={(e) => setNumber("maxRedirects", e.currentTarget.value)} />
 	</label>
 	<label class="carbonwire-field">
 		<span>Keep the method on redirects</span>
