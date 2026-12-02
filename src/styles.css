@@ -159,16 +159,6 @@
 	border-style: solid;
 	border-color: transparent;
 }
-.carbonwire-url-mirror mark {
-	background: none;
-	padding: 0;
-}
-.carbonwire-url-mirror mark.is-defined {
-	color: var(--color-blue);
-}
-.carbonwire-url-mirror mark.is-undefined {
-	color: var(--color-red);
-}
 
 /* One colour per method, shared by the method picker and the sidebar badges. */
 .carbonwire-method {
@@ -806,7 +796,6 @@ input.carbonwire-title-input:focus {
 	font-size: var(--font-ui-small);
 }
 
-/* {{variable}} highlighting: blue when defined in the current scope, red when not. */
 .carbonwire-var-input {
 	position: relative;
 	display: flex;
@@ -836,14 +825,24 @@ input.carbonwire-title-input:focus {
 	border-top-width: 0;
 	border-bottom-width: 0;
 }
-.carbonwire-var-mirror mark {
-	background: none;
+/*
+ * {{variable}} highlighting: blue when defined in the current scope, red when not, as a pill
+ * tinted from that colour. No padding or border, which would move the text off the input's own.
+ */
+.carbonwire-url-mirror mark,
+.carbonwire-var-mirror mark,
+.carbonwire-var {
 	padding: 0;
+	border-radius: 0.3em;
+	background: color-mix(in srgb, currentColor 15%, transparent);
+	box-decoration-break: clone;
 }
+.carbonwire-url-mirror mark.is-defined,
 .carbonwire-var-mirror mark.is-defined,
 .carbonwire-var.is-defined {
 	color: var(--color-blue);
 }
+.carbonwire-url-mirror mark.is-undefined,
 .carbonwire-var-mirror mark.is-undefined,
 .carbonwire-var.is-undefined {
 	color: var(--color-red);
