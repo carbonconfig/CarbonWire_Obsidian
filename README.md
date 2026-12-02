@@ -34,7 +34,8 @@ CarbonWire is free and open source, under the MIT license. Also [available for V
 - Header presets: save a set of headers once and add it to any request
 - Suggestions as you type: `{{` lists the variables in scope with their values (secrets stay masked), and `{{$` the dynamic values. Header names and their usual values, such as `application/json` for `Content-Type`, are suggested too.
 - Bulk edit params, headers and form fields as `name: value` lines, with `//` in front of a disabled row
-- Go to request: find any request by name, collection or folder, and open it
+- Find requests by name, method or URL in the sidebar, which opens to the request you're on
+- Go to request: find any request by name, URL, collection or folder, and open it
 - Comment out lines of a JSON body with `Ctrl+/` (`Cmd+/`). Commented lines aren't sent.
 - Mistakes in a JSON body, such as a missing comma or an unclosed bracket, are underlined where they are and described below the editor. Comments and unquoted `{{variables}}` count as fine. **Format JSON** lays the body out and keeps them as they are.
 - A request opens on the first of Body, Params, Auth and Headers that has something in it, and each tab comes back as you left it: its tabs, response view and JSONPath filter

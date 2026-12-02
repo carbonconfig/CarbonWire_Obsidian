@@ -68,6 +68,7 @@ export class CollectionsView extends ItemView {
 				initial: plugin.collections(),
 				initialEnvironments: plugin.environmentEntries(),
 				initialActiveEnvironment: plugin.activeEnvironment(),
+				initialActivePath: plugin.activeRequest(),
 				initialExpanded: plugin.settings.sidebarExpanded,
 				onExpandedChange: (expanded: string[]) => plugin.setSidebarExpanded(expanded),
 				onOpen: (path: string) => void plugin.openRequest(path),

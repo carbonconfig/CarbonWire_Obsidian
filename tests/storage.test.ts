@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { movedPath } from "../src/core/storage/paths";
 import { CollectionStore } from "../src/core/storage/store";
-import { buildCollections, extractMeta, filterCollections } from "../src/core/storage/tree";
+import { buildCollections, extractMeta, filterCollections, listRequests, rowsAbove } from "../src/core/storage/tree";
 import { MemoryFiles } from "./memory-files";
 
 describe("buildCollections", () => {
@@ -42,7 +42,7 @@ describe("buildCollections", () => {
 
 describe("request metadata", () => {
 	it("extracts method and seq cheaply", () => {
-		expect(extractMeta("info:\n  name: x\n  seq: 3\nhttp:\n  method: post\n  url: u\n")).toEqual({ method: "POST", seq: 3 });
+		expect(extractMeta("info:\n  name: x\n  seq: 3\nhttp:\n  method: post\n  url: u\n")).toEqual({ method: "POST", url: "u", seq: 3 });
 		expect(extractMeta("info:\n  name: Users\n  type: folder\n")).toEqual({});
 		expect(extractMeta("name: Dev\ncolor: '#A7C7E7'\nvariables: []\n")).toEqual({ color: "#A7C7E7" });
 	});
@@ -66,6 +66,31 @@ describe("request metadata", () => {
 		expect(filterCollections(collections, "get oth")[0]!.children.map((n) => n.name)).toEqual(["other"]);
 		expect(filterCollections(collections, "nothing")).toEqual([]);
 		expect(filterCollections(collections, "")).toHaveLength(1);
+	});
+
+	it("extracts the URL as it's written, without quotes or comments", () => {
+		const url = (line: string) => extractMeta(`http:\n  method: GET\n  ${line}\n`).url;
+		expect(url('url: "{{base}}/orders"')).toBe("{{base}}/orders");
+		expect(url("url: 'https://x.test/it''s'")).toBe("https://x.test/it's");
+		expect(url("url: https://x.test/a#top # the list")).toBe("https://x.test/a#top");
+		expect(url('url: ""')).toBeUndefined();
+		expect(url("url: >-")).toBeUndefined();
+		expect(extractMeta("http:\r\n  url: https://x.test/a\r\n  method: GET\r\n")).toEqual({ method: "GET", url: "https://x.test/a" });
+	});
+
+	it("filters requests by URL", () => {
+		const meta = new Map([["c/f/list.yml", { method: "GET", url: "{{base}}/users/" }], ["c/f/create.yml", { method: "POST", url: "{{base}}/users/" }], ["c/other.yml", { method: "GET", url: "{{base}}/orders" }]]);
+		const collections = buildCollections(["c/opencollection.yml", "c/f/list.yml", "c/f/create.yml", "c/other.yml"], "V", meta);
+		expect(filterCollections(collections, "{{base}}/orders")[0]!.children.map((n) => n.name)).toEqual(["other"]);
+		expect(listRequests(filterCollections(collections, "post /users/")).map((r) => r.name)).toEqual(["create"]);
+	});
+
+	it("finds the collection and folders above a request", () => {
+		const collections = buildCollections(["c/opencollection.yml", "c/f/g/deep.yml", "c/top.yml", "c/f/inner/opencollection.yml", "c/f/inner/a.yml"]);
+		expect(rowsAbove(collections, "c/f/g/deep.yml")).toEqual(["collection:c", "c/f", "c/f/g"]);
+		expect(rowsAbove(collections, "c/top.yml")).toEqual(["collection:c"]);
+		expect(rowsAbove(collections, "c/f/inner/a.yml")).toEqual(["collection:c/f/inner"]);
+		expect(rowsAbove(collections, "c/gone.yml")).toBeUndefined();
 	});
 });
 

@@ -9,6 +9,8 @@ export interface RequestNode {
 	path: string;
 	name: string;
 	method?: string;
+	/** As written in the file, with its {{variables}}. */
+	url?: string;
 	seq?: number;
 }
 
@@ -24,17 +26,30 @@ export interface FolderNode {
 /** Light metadata read from a request, folder.yml or environment file, without a full YAML parse. */
 export interface FileMeta {
 	method?: string;
+	url?: string;
 	seq?: number;
 	/** An environment's top-level `color`. */
 	color?: string;
 }
 
-/** Pulls `method:`, `seq:` and a top-level `color:` out of a file with regexes. */
+const URL_LIMIT = 500;
+
+/** A YAML value on one line, without its quotes or a trailing comment; empty for a block that starts below. */
+function scalar(text: string): string {
+	if (/^[|>]/.test(text)) return "";
+	const quoted = /^"(?:[^"\\]|\\.)*"|^'(?:[^']|'')*'/.exec(text)?.[0];
+	if (!quoted) return text.replace(/(^|\s+)#.*$/, "").trim();
+	const inner = quoted.slice(1, -1);
+	return quoted[0] === "'" ? inner.replaceAll("''", "'") : inner.replace(/\\(["\\/])/g, "$1");
+}
+
+/** Pulls `method:`, `url:`, `seq:` and a top-level `color:` out of a file with regexes. */
 export function extractMeta(text: string): FileMeta {
 	const method = /^\s+method:\s*["']?([A-Za-z]+)/m.exec(text)?.[1]?.toUpperCase();
+	const url = scalar(/^\s+url:[ \t]*(\S.*)$/m.exec(text)?.[1] ?? "").slice(0, URL_LIMIT);
 	const seqText = /^\s+seq:\s*(\d+)/m.exec(text)?.[1];
 	const color = /^color:\s*["']?(#[0-9a-fA-F]{3,8})["']?\s*$/m.exec(text)?.[1];
-	return { ...(method ? { method } : {}), ...(seqText ? { seq: Number(seqText) } : {}), ...(color ? { color } : {}) };
+	return { ...(method ? { method } : {}), ...(url ? { url } : {}), ...(seqText ? { seq: Number(seqText) } : {}), ...(color ? { color } : {}) };
 }
 
 export type TreeNode = FolderNode | RequestNode;
@@ -137,7 +152,7 @@ export function filterCollections(collections: readonly CollectionNode[], query:
 	const matches = (text: string) => terms.every((t) => text.toLowerCase().includes(t));
 	const filterNodes = (nodes: readonly TreeNode[]): TreeNode[] =>
 		nodes.flatMap((n): TreeNode[] => {
-			if (n.kind === "request") return matches(`${n.method ?? ""} ${n.name}`) ? [n] : [];
+			if (n.kind === "request") return matches(`${n.method ?? ""} ${n.name} ${n.url ?? ""}`) ? [n] : [];
 			if (matches(n.name)) return [n];
 			const children = filterNodes(n.children);
 			return children.length > 0 ? [{ ...n, children }] : [];
@@ -154,10 +169,29 @@ export function compare(a: string, b: string): number {
 	return collator.compare(a, b);
 }
 
+/** The sidebar's keys for the collection and folders a request is in, or undefined when it isn't listed. */
+export function rowsAbove(collections: readonly CollectionNode[], path: string): string[] | undefined {
+	const find = (nodes: readonly TreeNode[], above: string[]): string[] | undefined => {
+		for (const n of nodes) {
+			if (n.path === path) return above;
+			if (n.kind !== "folder" || !path.startsWith(`${n.path}/`)) continue;
+			const found = find(n.children, [...above, n.path]);
+			if (found) return found;
+		}
+		return undefined;
+	};
+	for (const c of collections) {
+		const found = find(c.children, [`collection:${c.root}`]);
+		if (found) return found;
+	}
+	return undefined;
+}
+
 /** A request with where it sits, for searching every collection by name. */
 export interface RequestEntry {
 	path: string;
 	name: string;
+	url?: string;
 	collection: string;
 	/** Folder names from the collection down. */
 	folders: string[];
@@ -168,7 +202,7 @@ export function listRequests(collections: readonly CollectionNode[]): RequestEnt
 	const out: RequestEntry[] = [];
 	const walk = (nodes: readonly TreeNode[], collection: string, folders: string[]) => {
 		for (const n of nodes) {
-			if (n.kind === "request") out.push({ path: n.path, name: n.name, collection, folders });
+			if (n.kind === "request") out.push({ path: n.path, name: n.name, url: n.url, collection, folders });
 			else walk(n.children, collection, [...folders, n.name]);
 		}
 	};

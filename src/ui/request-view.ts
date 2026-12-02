@@ -122,6 +122,8 @@ export class RequestView extends ItemView {
 		}
 		await super.setState(state, result);
 		refreshTabTitle(this.leaf);
+		// Opened in a tab that already had focus, it gets no active-leaf-change.
+		if (this.app.workspace.getMostRecentLeaf() === this.leaf) this.plugin.noteRequestTab(this);
 	}
 
 	/** Keeps the tab pointing at the file after a rename without reloading the editor. */

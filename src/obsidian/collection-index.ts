@@ -5,6 +5,8 @@ import { buildCollections, COLLECTION_FILE, extractMeta, FOLDER_FILE, isYaml, ty
 
 const META_BATCH = 100;
 const META_CACHE_KEY = "carbonwire-meta";
+/** Goes up when `FileMeta` gains something to read from the files: 2 added the URL. */
+const META_CACHE_VERSION = 2;
 
 /** Metadata with the file's modified time and size when it was read. */
 type MetaEntry = [mtime: number, size: number, meta: FileMeta];
@@ -20,7 +22,7 @@ export interface IndexOptions {
 }
 
 /**
- * The collection trees, built from vault paths, plus the light metadata (method, order, colour)
+ * The collection trees, built from vault paths, plus the light metadata (method, URL, order, colour)
  * read from inside the files. Metadata is cached across sessions, keyed by modified time and
  * size, so only files that changed are read at startup.
  */
@@ -39,8 +41,8 @@ export class CollectionIndex {
 	private readonly saveCache = debounce(() => this.flush(), 2000, true);
 
 	constructor(private readonly app: App, private readonly options: IndexOptions) {
-		const saved: unknown = app.loadLocalStorage(META_CACHE_KEY);
-		if (saved && typeof saved === "object") this.saved = saved as Record<string, MetaEntry>;
+		const saved = app.loadLocalStorage(META_CACHE_KEY) as { version?: unknown; files?: Record<string, MetaEntry> } | null;
+		if (saved?.version === META_CACHE_VERSION) this.saved = saved.files;
 	}
 
 	/** Collections in the sidebar's sort order. */
@@ -134,7 +136,7 @@ export class CollectionIndex {
 
 	/** Writes the metadata cache now, e.g. when the plugin unloads. */
 	flush(): void {
-		this.app.saveLocalStorage(META_CACHE_KEY, Object.fromEntries(this.meta));
+		this.app.saveLocalStorage(META_CACHE_KEY, { version: META_CACHE_VERSION, files: Object.fromEntries(this.meta) });
 	}
 
 	private isTracked(path: string): boolean {
@@ -198,6 +200,6 @@ export class CollectionIndex {
 		const prev = this.metaFor(file.path);
 		this.meta.set(file.path, [mtime, size, next]);
 		this.saveCache();
-		return prev?.method !== next.method || prev?.seq !== next.seq || prev?.color !== next.color;
+		return prev?.method !== next.method || prev?.url !== next.url || prev?.seq !== next.seq || prev?.color !== next.color;
 	}
 }

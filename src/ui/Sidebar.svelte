@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { SvelteSet } from "svelte/reactivity";
-	import { filterCollections, type CollectionNode } from "../core/storage/tree";
+	import { filterCollections, rowsAbove, type CollectionNode } from "../core/storage/tree";
 	import { icon } from "./actions";
 	import CollectionsTree from "./CollectionsTree.svelte";
 	import type { TreeDrop } from "./drag";
@@ -15,6 +15,7 @@
 		initial,
 		initialEnvironments,
 		initialActiveEnvironment,
+		initialActivePath,
 		initialExpanded,
 		onExpandedChange,
 		onOpen,
@@ -40,6 +41,8 @@
 		/** Environments, shared by every collection. */
 		initialEnvironments: EnvironmentEntry[];
 		initialActiveEnvironment: string;
+		/** The request in the tab last focused. */
+		initialActivePath: string | undefined;
 		/** Rows left open last time. */
 		initialExpanded: readonly string[];
 		onExpandedChange: (expanded: string[]) => void;
@@ -68,21 +71,51 @@
 	let collections = $state.raw(first);
 	let environments = $state.raw(untrack(() => initialEnvironments));
 	let activeName = $state(untrack(() => initialActiveEnvironment));
-	let activePath = $state<string | undefined>();
+	let activePath = $state(untrack(() => initialActivePath));
 	let query = $state("");
 	let search: HTMLInputElement;
+	let body = $state<HTMLDivElement>();
 	let mode = $state<"collections" | "history">("collections");
 	let history = $state.raw<readonly HistoryEntry[] | undefined>();
 	const expanded = new SvelteSet<string>(untrack(() => initialExpanded));
 	$effect(() => onExpandedChange([...expanded]));
 
+	let activeUnlisted = false;
+	/* Goes up each time the active request's row is opened to, so the list scrolls to it. */
+	let shownActive = $state(0);
+
 	const visible = $derived(filterCollections(collections, query));
 	const active = $derived(environments.some((e) => e.name === activeName) ? activeName : "");
 	const drop: TreeDrop = $derived({ enabled: query.trim() === "", move: onMove, moveCollection: onMoveCollection });
 
+	/** Opens the collection and folders the active request is in. Waits for a new one to be listed. */
+	function showActive() {
+		const rows = activePath === undefined ? [] : rowsAbove(collections, activePath);
+		activeUnlisted = rows === undefined;
+		if (!rows?.length) return;
+		for (const row of rows) expanded.add(row);
+		shownActive++;
+	}
+
+	/* Scrolls to the active request, once the list is on screen. */
+	$effect(() => {
+		if (shownActive === 0 || mode !== "collections" || query.trim() !== "" || !body) return;
+		const list = body;
+		const observer = new IntersectionObserver((entries) => {
+			if (!entries.some((e) => e.isIntersecting)) return;
+			observer.disconnect();
+			const row = list.querySelector(".carbonwire-tree .is-active")?.getBoundingClientRect();
+			const view = list.getBoundingClientRect();
+			if (row && (row.top < view.top || row.bottom > view.bottom)) list.scrollTop += (row.top + row.bottom - view.top - view.bottom) / 2;
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
+	});
+
 	export function update(next: CollectionNode[], nextEnvironments: EnvironmentEntry[]) {
 		collections = next;
 		environments = nextEnvironments;
+		if (activeUnlisted) showActive();
 	}
 
 	/** Shows a collection open, with the filter cleared. */
@@ -94,6 +127,7 @@
 
 	export function setActive(path: string | undefined) {
 		activePath = path;
+		showActive();
 	}
 
 	export function environmentChanged(name: string) {
@@ -108,6 +142,8 @@
 		mode = "history";
 		if (history === undefined) onShowHistory();
 	}
+
+	showActive();
 </script>
 
 <div class="carbonwire-sidebar">
@@ -153,7 +189,7 @@
 				<button class="clickable-icon" aria-label="Clear history" disabled={!history?.length} onclick={onClearHistory} use:icon={"trash"}></button>
 			{/if}
 		</header>
-		<div class="carbonwire-section-body">
+		<div class="carbonwire-section-body" bind:this={body}>
 			{#if mode === "history"}
 				<HistoryPanel entries={history} {query} onOpen={onOpenHistory} onMenu={onHistoryMenu} />
 			{:else}

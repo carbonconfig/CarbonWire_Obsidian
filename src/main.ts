@@ -1,4 +1,4 @@
-import { debounce, Events, FileSystemAdapter, Notice, Plugin, TFile, type TAbstractFile, type View } from "obsidian";
+import { debounce, Events, FileSystemAdapter, Notice, Plugin, TFile, type TAbstractFile, type View, type WorkspaceLeaf } from "obsidian";
 import type { OAuth2Tokens } from "./core/auth/oauth2";
 import type { Folder, HttpRequest, OpenCollection, SecretVariable, Variable } from "./core/model";
 import type { ActionVariableScope } from "@opencollection/types/common/actions";
@@ -61,6 +61,9 @@ export default class CarbonWirePlugin extends Plugin {
 	private consoleId = 0;
 	private readonly events = new Events();
 	private focusedRoot?: string;
+	private activeRequestPath?: string;
+	/** The tab last focused outside the sidebars. */
+	private lastTab?: WorkspaceLeaf;
 	private expandedSave?: number;
 	private transport?: Transport;
 	private oauth2?: OAuth2Tokens;
@@ -147,9 +150,10 @@ export default class CarbonWirePlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on("active-leaf-change", (leaf) => {
 				const view = leaf?.view;
-				if (view instanceof RequestView && !view.file) this.events.trigger("active-request", undefined);
+				const { leftSplit, rightSplit } = this.app.workspace;
+				if (view instanceof RequestView) this.noteRequestTab(view);
+				else if (leaf && leaf.getRoot() !== leftSplit && leaf.getRoot() !== rightSplit) this.lastTab = leaf;
 				if (!(view instanceof RequestView || view instanceof SettingsView) || !view.file) return;
-				if (view instanceof RequestView) this.events.trigger("active-request", view.file);
 				this.focusedRoot = this.collectionFor(view.file)?.root ?? this.focusedRoot;
 			}),
 		);
@@ -341,8 +345,28 @@ export default class CarbonWirePlugin extends Plugin {
 
 	/** Highlights a request in the sidebar, e.g. right after an unsaved request is saved. */
 	noteActiveRequest(path: string): void {
-		this.events.trigger("active-request", path);
+		this.setActiveRequest(path);
 		this.focusedRoot = this.collectionFor(path)?.root ?? this.focusedRoot;
+	}
+
+	/** The file of the request tab last focused. */
+	activeRequest(): string | undefined {
+		return this.activeRequestPath;
+	}
+
+	/**
+	 * Highlights a focused tab's request. Coming back to the same tab from the sidebar isn't a
+	 * switch, so what was collapsed there stays collapsed.
+	 */
+	noteRequestTab(view: RequestView): void {
+		if (view.leaf === this.lastTab && view.file === this.activeRequestPath) return;
+		this.lastTab = view.leaf;
+		this.setActiveRequest(view.file);
+	}
+
+	private setActiveRequest(path: string | undefined): void {
+		this.activeRequestPath = path;
+		this.events.trigger("active-request", path);
 	}
 
 	onActiveRequestChanged(callback: (path: string | undefined) => void): () => void {
@@ -798,6 +822,8 @@ export default class CarbonWirePlugin extends Plugin {
 				else if (view.file?.startsWith(`${oldPath}/`)) view.renamed(file.path + view.file.slice(oldPath.length));
 			}
 		}
+		const active = this.activeRequestPath;
+		if (active === oldPath || active?.startsWith(`${oldPath}/`)) this.setActiveRequest(file.path + active.slice(oldPath.length));
 	}
 
 	/** Keeps the environments folder setting on the folder when it, or a folder above it, moves. */

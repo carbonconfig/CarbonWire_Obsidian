@@ -1534,11 +1534,21 @@ button.mod-cta.carbonwire-send.has-color:hover {
 	font-style: italic;
 }
 
-/* Go to request: method, name, then where it is. */
+/* Go to request: method, name, then where it is, with the URL below. */
 .carbonwire-goto {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: baseline;
 	gap: var(--size-4-2);
+}
+.carbonwire-goto-url {
+	flex: 1 0 100%;
+	overflow: hidden;
+	color: var(--text-faint);
+	font-family: var(--font-monospace);
+	font-size: var(--font-ui-smaller);
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 .carbonwire-goto-where {
 	margin-inline-start: auto;
