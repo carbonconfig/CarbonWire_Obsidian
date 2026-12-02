@@ -711,7 +711,7 @@ export default class CarbonWirePlugin extends Plugin {
 			if (existing && "secret" in existing && existing.secret) this.setSecretFor(file, name, value);
 			else await this.store.saveEdited(file, { ...environment, variables: upsertVariable(environment.variables ?? [], name, value) });
 		} else {
-			const doc = this.store.exists(file) ? await this.store.loadDocument<OpenCollection | Folder>(file) : ({ info: { name: basename(dirname(file)), type: "folder" } } as Folder);
+			const doc = this.store.exists(file) ? await this.store.loadDocument<OpenCollection | Folder>(file) : ({ info: { name: basename(dirname(file)), type: "folder" }, request: { auth: "inherit" } } as Folder);
 			const defaults = doc.request ?? {};
 			await this.store.saveEdited(file, { ...doc, request: { ...defaults, variables: upsertVariable(defaults.variables ?? [], name, value) } });
 		}
